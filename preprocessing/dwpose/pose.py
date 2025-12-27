@@ -9,6 +9,7 @@ from . import util
 from .wholebody import Wholebody, HWC3, resize_image
 from PIL import Image
 import onnxruntime as ort
+from shared.device_utils import get_device_string, get_torch_device
 from concurrent.futures import ThreadPoolExecutor
 import threading
 
@@ -45,8 +46,18 @@ def draw_pose(pose, H, W, use_hand=False, use_body=False, use_face=False):
 
 class OptimizedWholebody:
     """Optimized version of Wholebody for faster serial processing"""
-    def __init__(self, onnx_det, onnx_pose, device='cuda:0'):
-        providers = ['CPUExecutionProvider'] if device == 'cpu' else ['CUDAExecutionProvider']
+    def __init__(self, onnx_det, onnx_pose, device=None):
+        if device is None:
+            device = get_device_string()
+
+        providers = ['CUDAExecutionProvider'] if device == 'cuda' else ['CPUExecutionProvider']
+        if device == 'mps':
+            # ONNX Runtime on Mac usually supports CoreML or CPU.
+            # Often CoreML provider is not installed by default or has specific requirements.
+            # Fallback to CPU is safest unless CoreMLExecutionProvider is confirmed.
+            # Using CPU for now to ensure stability.
+            providers = ['CPUExecutionProvider']
+
         self.session_det = ort.InferenceSession(path_or_bytes=onnx_det, providers=providers)
         self.session_pose = ort.InferenceSession(path_or_bytes=onnx_pose, providers=providers)
         self.device = device
@@ -97,7 +108,7 @@ class PoseAnnotator:
     def __init__(self, cfg, device=None):
         onnx_det = cfg['DETECTION_MODEL']
         onnx_pose = cfg['POSE_MODEL']
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu") if device is None else device
+        self.device = get_torch_device() if device is None else device
         self.pose_estimation = Wholebody(onnx_det, onnx_pose, device=self.device)
         self.resize_size = cfg.get("RESIZE_SIZE", 1024)
         self.use_body = cfg.get('USE_BODY', True)
@@ -194,7 +205,7 @@ class OptimizedPoseAnnotator(PoseAnnotator):
     def __init__(self, cfg, device=None):
         onnx_det = cfg['DETECTION_MODEL']
         onnx_pose = cfg['POSE_MODEL']
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu") if device is None else device
+        self.device = get_torch_device() if device is None else device
         self.pose_estimation = OptimizedWholebody(onnx_det, onnx_pose, device=self.device)
         self.resize_size = cfg.get("RESIZE_SIZE", 1024)
         self.use_body = cfg.get('USE_BODY', True)

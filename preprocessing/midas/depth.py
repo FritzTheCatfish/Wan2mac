@@ -6,6 +6,7 @@ import torch
 from einops import rearrange
 from PIL import Image
 import cv2
+from shared.device_utils import device_autocast, get_device_string, get_torch_device
 
 
 
@@ -45,15 +46,18 @@ class DepthAnnotator:
     def __init__(self, cfg, device=None):
         from .api import MiDaSInference
         pretrained_model = cfg['PRETRAINED_MODEL']
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu") if device is None else device
+        self.device = get_torch_device() if device is None else device
         self.model = MiDaSInference(model_type='dpt_hybrid', model_path=pretrained_model).to(self.device)
         self.a = cfg.get('A', np.pi * 2.0)
         self.bg_th = cfg.get('BG_TH', 0.1)
 
     @torch.no_grad()
     @torch.inference_mode()
-    @torch.autocast('cuda', enabled=False)
     def forward(self, image):
+        with device_autocast(device_type=get_device_string(), enabled=False):
+            return self._forward(image)
+
+    def _forward(self, image):
         image = convert_to_numpy(image)
         image_depth = image
         h, w, c = image.shape

@@ -5,6 +5,7 @@ import numpy as np
 import onnxruntime as ort
 from .onnxdet import inference_detector
 from .onnxpose import inference_pose
+from shared.device_utils import get_device_string
 
 def HWC3(x):
     assert x.dtype == np.uint8
@@ -38,10 +39,15 @@ def resize_image(input_image, resolution):
     return img
 
 class Wholebody:
-    def __init__(self, onnx_det, onnx_pose, device = 'cuda:0'):
+    def __init__(self, onnx_det, onnx_pose, device = None):
+        if device is None:
+            device = get_device_string()
 
-        providers = ['CPUExecutionProvider'
-                 ] if device == 'cpu' else ['CUDAExecutionProvider']
+        if device == 'cuda':
+             providers = ['CUDAExecutionProvider']
+        else:
+             # Fallback to CPU for MPS/CPU to avoid CUDA errors on Mac
+             providers = ['CPUExecutionProvider']
         # onnx_det = 'annotator/ckpts/yolox_l.onnx'
         # onnx_pose = 'annotator/ckpts/dw-ll_ucoco_384.onnx'
 
