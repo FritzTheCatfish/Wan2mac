@@ -5,6 +5,7 @@ import torch
 import torch.nn as nn
 from einops import rearrange
 from PIL import Image
+from shared.device_utils import device_autocast, get_device_string, get_torch_device
 
 
 norm_layer = nn.InstanceNorm2d
@@ -115,7 +116,7 @@ class ScribbleAnnotator:
         n_residual_blocks = cfg.get('N_RESIDUAL_BLOCKS', 3)
         sigmoid = cfg.get('SIGMOID', True)
         pretrained_model = cfg['PRETRAINED_MODEL']
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu") if device is None else device
+        self.device = get_torch_device() if device is None else device
         self.model = ContourInference(input_nc, output_nc, n_residual_blocks,
                                       sigmoid)
         self.model.load_state_dict(torch.load(pretrained_model, weights_only=True))
@@ -123,8 +124,11 @@ class ScribbleAnnotator:
 
     @torch.no_grad()
     @torch.inference_mode()
-    @torch.autocast('cuda', enabled=False)
     def forward(self, image):
+        with device_autocast(device_type=get_device_string(), enabled=False):
+            return self._forward(image)
+
+    def _forward(self, image):
         is_batch = False if len(image.shape) == 3 else True
         image = convert_to_torch(image)
         if len(image.shape) == 3:

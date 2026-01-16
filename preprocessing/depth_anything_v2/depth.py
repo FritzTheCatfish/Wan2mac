@@ -4,6 +4,7 @@ import numpy as np
 import torch
 from einops import rearrange
 from PIL import Image
+from shared.device_utils import device_autocast, get_device_string, get_torch_device
 
 
 def convert_to_numpy(image):
@@ -35,7 +36,7 @@ class DepthV2Annotator:
             raise ValueError(f"Invalid model variant '{model_variant}'. Must be one of: {list(self.model_configs.keys())}")
         
         pretrained_model = cfg['PRETRAINED_MODEL']
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu") if device is None else device
+        self.device = get_torch_device() if device is None else device
         
         # Get configuration for the selected model variant
         config = self.model_configs[model_variant]
@@ -57,8 +58,11 @@ class DepthV2Annotator:
         self.model.eval()
 
     @torch.inference_mode()
-    @torch.autocast('cuda', enabled=False)
     def forward(self, image):
+        with device_autocast(device_type=get_device_string(), enabled=False):
+            return self._forward(image)
+
+    def _forward(self, image):
         image = convert_to_numpy(image)
         depth = self.model.infer_image(image)
 

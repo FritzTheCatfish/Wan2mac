@@ -9,6 +9,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import gc
 import logging
+from shared.device_utils import get_torch_device, empty_cache, is_cuda_available, get_device_string
 
 verbose_output = True
 
@@ -28,7 +29,7 @@ def xprint(t = None):
         print(t)
 
 # Configure TF32 before any CUDA operations to avoid reproducibility warnings
-if torch.cuda.is_available():
+if is_cuda_available():
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.backends.cudnn.allow_tf32 = True
 
@@ -83,11 +84,12 @@ class OptimizedPyannote31SpeakerSeparator:
             xprint("Pipeline instantiated successfully!")
             
             # Send to GPU if available
-            if torch.cuda.is_available():
-                xprint("CUDA available, moving pipeline to GPU...")
-                self.pipeline.to(torch.device("cuda"))
+            device = get_torch_device()
+            if device.type != 'cpu':
+                xprint(f"{device} available, moving pipeline to {device}...")
+                self.pipeline.to(device)
             else:
-                xprint("CUDA not available, using CPU...")
+                xprint("GPU not available, using CPU...")
                 
         except Exception as e:
             xprint(f"Error loading pipeline: {e}")
@@ -123,8 +125,7 @@ class OptimizedPyannote31SpeakerSeparator:
         
         # Clear intermediate results
         del masks
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
+        empty_cache()
         gc.collect()
         
         # Save outputs efficiently
@@ -244,8 +245,9 @@ class OptimizedPyannote31SpeakerSeparator:
                     "min_duration_off": 0.10,  # ≈ your previous 0.098 s
                 })
 
-                if torch.cuda.is_available():
-                    ods.to(torch.device("cuda"))
+                device = get_torch_device()
+                if device.type != 'cpu':
+                    ods.to(device)
 
             self._overlap_pipeline = ods
             xprint("✓ Overlap pipeline ready (segmentation-3.0)")
@@ -300,8 +302,7 @@ class OptimizedPyannote31SpeakerSeparator:
                 xprint(f"Strategy {i+1}: {params}")
                 
                 # Clear GPU memory before each attempt
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
+                empty_cache()
                 
                 with warnings.catch_warnings():
                     warnings.filterwarnings("ignore", category=UserWarning)

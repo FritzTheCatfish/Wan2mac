@@ -4,6 +4,7 @@ import torch
 import numpy as np
 import argparse
 from PIL import Image
+from shared.device_utils import get_torch_device
 
 def convert_to_numpy(image):
     if isinstance(image, Image.Image):
@@ -29,7 +30,7 @@ class FlowAnnotator:
         }
         params = argparse.Namespace(**params)
         pretrained_model = cfg['PRETRAINED_MODEL']
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu") if device is None else device
+        self.device = get_torch_device() if device is None else device
         self.model = RAFT(params)
         self.model.load_state_dict({k.replace('module.', ''): v for k, v in torch.load(pretrained_model, map_location="cpu", weights_only=True).items()})
         self.model = self.model.to(self.device).eval()
